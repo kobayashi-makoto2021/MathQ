@@ -1,0 +1,55 @@
+# 難易度の点数表。点数を直したら version も変える。
+# 説明は doc/06_難易度.md
+
+version = "1"
+
+[operation]
+transpose = 1        # 移項する（1つの項につき）
+combine = 1          # 同類項をまとめる（片方の辺につき）
+divide = 1           # 両辺を係数でわる
+expand = 2           # かっこをはずす（1組につき）
+scale_decimal = 2    # 両辺を10倍、100倍して小数をなくす
+clear_fraction = 3   # 両辺に数をかけて分母をはらう
+
+# 二次方程式
+take_root = 1        # 平方根を求める
+simplify_root = 2    # 根号の中を簡単にする
+common_factor = 2    # xでくくる
+factor = 3           # 因数分解する
+zero_product = 1     # それぞれの因数を0とする
+complete_square = 3  # 両辺に数をたして平方の形を作る
+expand_product = 3   # 多項式どうしの積を展開する
+substitute = 5       # 解の公式に代入する
+compute_root = 2     # 根号の中を計算する
+reduce = 1           # 約分する
+
+# 連立方程式
+split_chain = 1            # A=B=C を2つの式に分ける
+multiply_equation = 2      # 式の両辺を何倍かする
+eliminate = 2              # 2つの式をたす、またはひく
+substitute_expression = 2  # 式を代入する
+substitute_value = 1       # 求めた値を代入する
+
+# グラフ
+plot_intercept = 1   # 切片の点をとる
+plot_slope = 2       # 傾きから次の点をとる
+make_table = 3       # 表を作る
+draw_curve = 1       # 直線や曲線をかく
+read_intercept = 2   # グラフから切片を読む
+read_slope = 3       # グラフから傾きを読む
+read_point = 2       # グラフが通る点を読む
+substitute_point = 2 # 点の座標を式に代入する
+
+[number]
+fraction_coefficient = 2  # 関数の式の係数が分数
+two_digits = 1       # 整数の最大が2桁
+three_digits = 2     # 整数の最大が3桁以上
+divide_two_digits = 2  # 2桁以上の数でわる
+fraction_answer = 2  # 答えが分数
+
+[appearance]
+fraction = 3         # 分数がある
+decimal = 2          # 小数がある
+fine_decimal = 1     # 小数第2位以下がある
+paren = 1            # かっこがある
+both_sides = 1       # 両辺に文字がある

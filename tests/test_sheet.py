@@ -2,7 +2,7 @@ import unittest
 
 from mathq.catalog import TYPES
 from mathq.sheet import ORDERS, RequestError, make_sheet, parse_request
-from mathq.tex import render
+from mathq.tex import _title, render
 
 P = "calc.j1.linear_eq."
 LADDER = [P + n for n in ("one_step", "two_step", "both_sides", "paren", "fraction")]
@@ -32,11 +32,24 @@ class Sheets(unittest.TestCase):
 
     def test_default_count_covers_every_type(self):
         """型をいくつ選んでも、問題数を省略した依頼は作れる。"""
-        for unit in ("linear_eq", "quadratic_eq", "linear_func", "quadratic_func", "simultaneous_eq"):
-            ids = [t for t in TYPES if unit in t]
+        for unit in {t.split(".")[2] for t in TYPES}:
+            ids = [t for t in TYPES if t.split(".")[2] == unit]
             for n in range(1, len(ids) + 1):
                 sheet = make(types=ids[-n:], seed=2)
                 self.assertEqual({i.problem.type_id for i in sheet.items}, set(ids[-n:]))
+
+    def test_signed_numbers(self):
+        """学習順に並び、難易度は加減・乗除・四則それぞれの中で上がる。途中式は問題用で見えない。"""
+        ids = [t for t in TYPES if ".signed_num." in t]
+        for seed in range(30):
+            items = make(types=ids, seed=seed, count=18).items
+            self.assertEqual([i.problem.type_id for i in items], [t for t in ids for _ in range(2)])
+            for group in ("加減", "乗除", "四則"):
+                ratings = [i.rating for i in items if TYPES[i.problem.type_id].group == group]
+                self.assertEqual(ratings, sorted(ratings))
+        sheet = make(types=ids, seed=1, count=18)
+        shown = [line for line in render(sheet, False).splitlines() if line.startswith("& ") and r"\phantom" not in line]
+        self.assertEqual(len(shown), 18)
 
     def test_graph_sheet_hides_answers(self):
         """かく問題のグラフと、読む問題の式は、問題用の TeX で見えない。"""
@@ -50,6 +63,28 @@ class Sheets(unittest.TestCase):
             self.assertEqual(render(sheet, False).count(r"\phantom"), 4)
             self.assertNotIn(r"\fill (", render(sheet, False))
             self.assertEqual(len({i.problem.key for i in sheet.items}), 4)
+
+    def test_new_units_hide_answers(self):
+        """問題用では、途中式と答えがすべて phantom の中にある。"""
+        for type_id in TYPES:
+            sheet = make(types=[type_id], seed=2, count=2)
+            shown, answers = render(sheet, False), render(sheet, True)
+            self.assertNotEqual(shown, answers)
+            self.assertGreaterEqual(shown.count(r"\phantom"), 2)
+            self.assertNotIn(r"\phantom", answers)
+            for item in sheet.items:
+                if item.problem.is_words:
+                    body = render(sheet, False)
+                    self.assertEqual(body.count(r"\phantom{\begin{minipage}"), 2)
+
+    def test_title_leaves_room_for_name(self):
+        def title(*units):
+            return _title([t for t in TYPES.values() if t.unit in units])
+
+        self.assertEqual(title("相似", "円周角", "三平方の定理"), "中3 相似・円周角・三平方の定理")
+        self.assertEqual(title("一次方程式", "連立方程式"), "中1 一次方程式・中2 連立方程式")
+        self.assertEqual(title("展開", "因数分解", "平方根", "二次方程式"), "中3 まとめ")
+        self.assertEqual(title("正負の数", "一次関数", "三平方の定理"), "中1〜中3 まとめ")
 
     def test_mixed_units(self):
         self.assertEqual(len(make(types=[P + "fraction", "calc.j3.quadratic_eq.square_root"], seed=1, count=8).items), 8)
@@ -86,7 +121,7 @@ class Sheets(unittest.TestCase):
 def _every_count(order):
     def test(self):
         for count in (1, 7, 10, 20):
-            for type_id in (t for t in TYPES if "_func." not in t):  # 放物線は種類が少ない
+            for type_id in (t for t in TYPES if not t.endswith((".draw", ".read"))):  # 放物線は種類が少ない
                 self.assertEqual(len(make(types=[type_id], order=order, count=count, seed=3).items), count)
     return test
 

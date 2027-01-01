@@ -99,9 +99,9 @@ def parse_request(data) -> Request:
 def _has_negative(problem: Problem) -> bool:
     """問題の式に引き算や負の数があるか、途中式に負の数が現れるか。"""
     if problem.graph:  # グラフの問題では、式の係数だけを見る
-        return min(problem.graph.curve) < 0
+        return problem.graph.coefficient < 0 or min(problem.graph.curve) < 0
     first = problem.steps[0]
-    return "-" in "".join(first.sides) or any(
+    return "-" in problem.head + "".join(first.sides) or any(
         re.search(r"(^|,|=)-|\\pm", side) for step in problem.steps for side in step.sides)
 
 
@@ -149,13 +149,15 @@ def _levels(count: int, types: tuple[str, ...], per_level: int) -> list[tuple[st
     return [(types[i * len(types) // number], size) for i, size in enumerate(sizes)]
 
 
-def _group(type_id: str) -> tuple[str, str]:
-    return TYPES[type_id].unit, TYPES[type_id].instruction
+def _group(type_id: str) -> tuple[str, str, str]:
+    return TYPES[type_id].unit, TYPES[type_id].instruction, TYPES[type_id].group
 
 
 def _variety(problem: Problem):
     """似た問題が続かないように見るもの。方程式では答え、グラフでは傾きなどの係数。"""
-    return problem.graph.curve[:2] if problem.graph else problem.answers
+    if problem.graph:
+        return problem.graph.inverse, *problem.graph.curve[:2]
+    return problem.answers or problem.steps[-1].sides
 
 
 def make_sheet(request: Request) -> Sheet:

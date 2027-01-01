@@ -2,6 +2,7 @@ r"""問題用と解答用の TeX を書き出す。render が作るのは本文�
 
 2つの違いは、途中式を \phantom で消すかどうかだけ。大きさは残るので、配置がそろう。
 """
+import re
 from itertools import groupby
 
 from .catalog import TYPES
@@ -13,7 +14,7 @@ from .sheet import Item, Sheet
 # 準備には10秒ほどかかるので、build.py が依頼の前に済ませておく。
 PREAMBLE = r"""\documentclass[paper=a4paper,fontsize=11pt]{jlreq}
 \usepackage[haranoaji]{luatexja-preset}
-\usepackage{amsmath}
+\usepackage{amsmath,amssymb}
 \usepackage[top=14mm,bottom=20mm,left=15mm,right=15mm,footskip=10mm]{geometry}
 \usepackage{fancyhdr}
 \usepackage{tikz}
@@ -55,7 +56,13 @@ def _figure(graph: Graph, answers: bool) -> str:
         x = min(right, (edge / a) ** 0.5) if a else right
         y = float(graph.at(x)) if a else 0
         out += [r"\begin{scope}", rf"\clip ({left},{bottom}) rectangle ({right},{top});"]
-        if a:  # 放物線は3次ベジエ曲線で正確に表せる
+        if graph.inverse:
+            size = abs(float(graph.inverse))
+            for side in (1, -1):  # 図の端から端まで、点の間隔が等しい比になるようにとる
+                xs = [side * (size / 7) * (49 / size) ** (i / 40) for i in range(41)]
+                dots = " ".join(f"({x:.4f},{float(graph.inverse) / x:.4f})" for x in xs)
+                out.append(rf"\draw[line width=1pt] plot[smooth] coordinates {{{dots}}};")
+        elif a:  # 放物線は3次ベジエ曲線で正確に表せる
             out.append(rf"\draw[line width=1pt] ({-x:.4f},{y:.4f}) .. controls ({-x / 3:.4f},{-y / 3:.4f}) "
                        rf"and ({x / 3:.4f},{-y / 3:.4f}) .. ({x:.4f},{y:.4f});")
         else:
@@ -94,6 +101,36 @@ def _graph_cell(number: int, item: Item, answers: bool, show_rating: str) -> str
             + (body if answers else rf"\phantom{{{body}}}") + "\n\\end{minipage}")
 
 
+def _words_cell(number: int, item: Item, answers: bool, show_rating: str) -> str:
+    """文章や図で条件を示す問題。文章、図、解答の順に縦に並べる。"""
+    problem = item.problem
+    head = rf"({number})\enspace {problem.head}"
+    if show_rating != "none" and (answers or show_rating == "both"):
+        head += rf"\quad {{\footnotesize 難易度 {item.rating}}}"
+    lines = []
+    for is_text, steps in groupby(problem.steps, key=lambda step: bool(step.text)):
+        if is_text:
+            lines += [step.text for step in steps]
+            continue
+        rows = []
+        for step in steps:
+            formula = [step.lhs, step.rhs]
+            if step is problem.steps[-1]:
+                formula = [rf"\boldsymbol{{{side}}}" if side else "" for side in formula]
+            row = f"{formula[0]} & {{}}={formula[1]}" if step.rhs else f"& {{{formula[0]}}}"
+            row += (("" if step.unit.startswith("{}") else r"\,") + step.unit if step.unit else "") + (rf"\quad \text{{\footnotesize {step.note}}}" if step.note else "")
+            rows.append(row)
+        gap = " \\\\[1.5mm]\n" if any(r"\frac" in row for row in rows) else " \\\\[0.5mm]\n"
+        lines.append("\\quad$\\begin{aligned}[t]\n" + gap.join(rows) + "\n\\end{aligned}$")
+    body = ("\\begin{minipage}[t]{\\linewidth}\\small\n" + "\\\\[1mm]\n".join(lines) + "\n\\end{minipage}")
+    figure = ""
+    if problem.figure:
+        figure = ("{\\centering\n\\begin{tikzpicture}[line width=0.5pt]\n"
+                  + "\n".join(problem.figure.tikz) + "\n\\end{tikzpicture}\\par}\\vspace{2.5mm}\n")
+    return ("\\begin{minipage}[t]{0.48\\textwidth}\n" + head + "\\par\\vspace{1.5mm}\n" + figure
+            + (body if answers else rf"\phantom{{{body}}}") + "\n\\end{minipage}")
+
+
 def _system_cell(number: int, item: Item, answers: bool, show_rating: str) -> str:
     """連立方程式。問題の下に、つながった式をまとめて等号でそろえて並べる。"""
     def braces(step):
@@ -117,7 +154,8 @@ def _system_cell(number: int, item: Item, answers: bool, show_rating: str) -> st
                     for s in block]
             lines.append("\\quad$\\begin{aligned}[t]\n" + " \\\\[-0.7mm]\n".join(rows) + "\n\\end{aligned}$")
     (x, a), (y, b) = last.system
-    lines.append(rf"\rule{{0pt}}{{4.6mm}}\quad$\boldsymbol{{{x}={a},\ {y}={b}}}$")
+    answer = rf"({a},\ {b})" if item.problem.type_id.endswith(".intersection") else rf"{x}={a},\ {y}={b}"
+    lines.append(rf"\rule{{0pt}}{{4.6mm}}\quad$\boldsymbol{{{answer}}}$")
     body = "\\\\[2mm]\n".join(lines)
     head = rf"({number})\enspace " + (braces(first) if first.system else f"${first.lhs}={first.rhs}$")
     if show_rating != "none" and (answers or show_rating == "both"):
@@ -127,11 +165,33 @@ def _system_cell(number: int, item: Item, answers: bool, show_rating: str) -> st
             + (body if answers else rf"\phantom{{{body}}}") + "\n\\end{minipage}")
 
 
+def _calculation_cell(number: int, item: Item, answers: bool, show_rating: str) -> str:
+    """計算の問題。問題の式の下に、等号を左にそろえて並べる。"""
+    first, *steps = item.problem.steps
+    lines = ["{" + first.lhs + "}"]  # 波かっこがないと、先頭の - がひき算の間隔になる
+    if show_rating != "none":
+        mark = rf"\quad \text{{\footnotesize 難易度 {item.rating}}}"
+        lines[0] += mark if answers or show_rating == "both" else rf"\phantom{{{mark}}}"
+    for step in steps:
+        rhs = rf"\boldsymbol{{{step.rhs}}}" if step is steps[-1] else step.rhs
+        line = "{}=" + rhs + (rf"\enspace\, \text{{\footnotesize {step.note}}}" if step.note else "")
+        lines.append(line if answers else rf"\phantom{{{line}}}")
+    lines = [re.sub(r"\(([^()]*\\frac[^()]*)\)", r"\\left(\1\\right)", line) for line in lines]
+    gap = " \\\\[2mm]\n" if any(r"\frac" in line for line in lines) else " \\\\[1.2mm]\n"
+    head = rf"{item.problem.head}\\[1.2mm]\hspace*{{2em}}" if item.problem.head else ""
+    return ("\\begin{minipage}[t]{0.49\\textwidth}\n" + rf"({number})\enspace {head}" + "$\\begin{aligned}[t]\n"
+            + gap.join("& " + line for line in lines) + "\n\\end{aligned}$\n\\end{minipage}")
+
+
 def _cell(number: int, item: Item, answers: bool, show_rating: str) -> str:
     if item.problem.graph:
         return _graph_cell(number, item, answers, show_rating)
     if item.problem.steps[-1].system:
         return _system_cell(number, item, answers, show_rating)
+    if item.problem.is_words:
+        return _words_cell(number, item, answers, show_rating)
+    if item.problem.is_calculation:
+        return _calculation_cell(number, item, answers, show_rating)
     rows = []
     last = len(item.problem.steps) - 1
     # 説明は縦にそろえる。長い行を含む問題では、はみ出さないように式のすぐ右へ置く
@@ -143,7 +203,7 @@ def _cell(number: int, item: Item, answers: bool, show_rating: str) -> str:
         if i and not answers:
             cells = [rf"\phantom{{{c}}}" if c else "" for c in cells]
         if i == 0 and show_rating != "none":  # 問題の行は説明欄が空いている
-            mark = rf"\text{{\footnotesize 難易度 {item.rating}}}"
+            mark = rf"\text{{\footnotesize {step.note}\quad 難易度 {item.rating}}}"
             cells[2] = mark if answers or show_rating == "both" else rf"\phantom{{{mark}}}"
         if step.note_above:
             above = rf"\text{{\footnotesize {step.note}}}"
@@ -158,9 +218,20 @@ def _cell(number: int, item: Item, answers: bool, show_rating: str) -> str:
             + "$\\begin{aligned}[t]\n" + body + "\n\\end{aligned}$\n\\end{minipage}")
 
 
+def _title(infos) -> str:
+    """学年と単元名。名前や得点の欄に届く長さなら、単元名を並べずに「まとめ」とする。"""
+    units = {}
+    for info in infos:
+        units.setdefault(info.grade, {})[info.unit] = None
+    title = "・".join(f"{grade} {'・'.join(names)}" for grade, names in sorted(units.items()))
+    if len(title.replace("$", "").replace("^", "")) <= 18:
+        return title
+    return "〜".join(dict.fromkeys((min(units), max(units)))) + " まとめ"
+
+
 def render(sheet: Sheet, answers: bool) -> str:
     infos = [TYPES[t] for t in sheet.request.types]
-    title = "・".join(dict.fromkeys(f"{t.grade} {t.unit}" for t in infos))
+    title = _title(infos)
     fields = r"\hfill \smash{解答}" if answers else (
         r"\hfill \smash{\small \blank{8mm}月\blank{8mm}日\quad 名前\blank{42mm}\quad 得点\blank{10mm}／"
         + str(len(sheet.items)) + "}")

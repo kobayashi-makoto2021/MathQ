@@ -42,7 +42,7 @@ class Api(unittest.TestCase):
 
     def test_types(self):
         status, data = self.call("GET", "/types")
-        self.assertEqual((status, len(json.loads(data)["types"])), (200, 24))
+        self.assertEqual((status, len(json.loads(data)["types"])), (200, 86))
 
     def test_errors(self):
         self.assertEqual(self.call("POST", "/sheets", b"{")[0], 400)

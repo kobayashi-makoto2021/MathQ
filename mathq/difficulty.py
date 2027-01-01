@@ -35,7 +35,11 @@ def rating(problem: Problem) -> int:
     elif largest >= 10:
         total += number["two_digits"]
     parts = [n for x in problem.answers for n in ((x.a, x.b) if isinstance(x, Surd) else (x,))]
-    if any(n.denominator != 1 for n in parts):
+    if problem.is_calculation or problem.is_words:
+        has_fraction = r"\frac" in "".join(problem.steps[-1].sides)
+    else:
+        has_fraction = any(n.denominator != 1 for n in parts)
+    if has_fraction:
         total += number["fraction_answer"]
     return total
 
@@ -44,7 +48,7 @@ def appearance(problem: Problem) -> int:
     """見た目の難しさ。問題の式だけから決める。"""
     points = POINTS["appearance"]
     first = problem.steps[0]
-    text = " ".join(first.sides)
+    text = problem.head if problem.is_words else " ".join(first.sides)
     return sum(value for name, value in points.items() if {
         "fraction": r"\frac" in text,
         "decimal": bool(re.search(r"\d\.\d", text)),

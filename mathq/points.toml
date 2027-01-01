@@ -11,6 +11,16 @@ expand = 2           # かっこをはずす（1組につき）
 scale_decimal = 2    # 両辺を10倍、100倍して小数をなくす
 clear_fraction = 3   # 両辺に数をかけて分母をはらう
 
+# 正負の数
+to_addition = 1         # ひき算をたし算に直す
+open_sign = 1           # 符号のついた数のかっこをはずす（1つにつき）
+gather = 1              # 正の項と負の項を集める
+decide_sign = 1         # 答えの符号を決める
+calculate = 1           # 数の計算を1回する
+reciprocal = 1          # わり算を逆数のかけ算に直す（1つにつき）
+expand_power = 1        # 累乗をかけ算に直す
+common_denominator = 3  # 通分する
+
 # 二次方程式
 take_root = 1        # 平方根を求める
 simplify_root = 2    # 根号の中を簡単にする
@@ -40,10 +50,27 @@ read_slope = 3       # グラフから傾きを読む
 read_point = 2       # グラフが通る点を読む
 substitute_point = 2 # 点の座標を式に代入する
 
+# 文字式、平方根、関数
+cross_multiply = 1      # 比例式を積の等式に直す
+multiply_monomial = 2   # 単項式どうしをかける
+use_formula = 2         # 公式に当てはめる
+find_common = 2         # 共通な因数を見つける
+find_pair = 3           # 和と積が合う2つの数などを見つける
+find_square = 2         # 根号の中から平方の数を見つける
+rationalize = 2         # 分母を有理化する
+find_slope = 2          # 2点から傾きの式を作る
+check_zero = 2          # 変域に0がふくまれるかを調べる
+
+# 図形
+find_angle = 1          # 角の関係を1回使う
+find_ratio = 2          # 対応する辺の比を見つける
+use_theorem = 2         # 円周角の定理や三平方の定理を使う
+
 [number]
 fraction_coefficient = 2  # 関数の式の係数が分数
 two_digits = 1       # 整数の最大が2桁
 three_digits = 2     # 整数の最大が3桁以上
+decimal_calculation = 1  # 小数のまま計算する
 divide_two_digits = 2  # 2桁以上の数でわる
 fraction_answer = 2  # 答えが分数
 
